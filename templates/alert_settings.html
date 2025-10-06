@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Alert Settings</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background: #f8f9fa; padding: 20px; }
+        .card { border: none; box-shadow: 0 2px 10px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .settings-section { border-left: 4px solid #007bff; padding-left: 15px; margin-bottom: 25px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2>🚨 Alert Settings</h2>
+            <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">← Back to Dashboard</a>
+        </div>
+
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                {% for message in messages %}
+                <div class="alert alert-success alert-dismissible fade show" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <form method="POST">
+            <!-- Crowd Density Alerts -->
+            <div class="card">
+                <div class="card-header bg-warning text-white">
+                    <h5 class="mb-0">👥 Crowd Density Alerts</h5>
+                </div>
+                <div class="card-body">
+                    <div class="settings-section">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Crowd Threshold</label>
+                            <input type="number" class="form-control" name="crowd_threshold" 
+                                   value="{{ config.crowd_threshold }}" min="1" max="1000" required>
+                            <div class="form-text">
+                                Receive alerts when the total number of detected people exceeds this threshold.
+                                Useful for crowd control and capacity management.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dwell Time Alerts -->
+            <div class="card">
+                <div class="card-header bg-info text-white">
+                    <h5 class="mb-0">⏱️ Dwell Time Alerts</h5>
+                </div>
+                <div class="card-body">
+                    <div class="settings-section">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Dwell Time Threshold (seconds)</label>
+                            <input type="number" class="form-control" name="dwell_time_threshold" 
+                                   value="{{ config.dwell_time_threshold }}" min="30" max="3600" required>
+                            <div class="form-text">
+                                Alert when a person stays in the same zone for longer than this duration.
+                                Useful for security monitoring and suspicious activity detection.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Alert Types -->
+            <div class="card">
+                <div class="card-header bg-danger text-white">
+                    <h5 class="mb-0">🔔 Alert Types & Notifications</h5>
+                </div>
+                <div class="card-body">
+                    <div class="settings-section">
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" name="restricted_zone_alerts" 
+                                   {{ 'checked' if config.restricted_zone_alerts }}>
+                            <label class="form-check-label fw-bold">Restricted Zone Intrusion Alerts</label>
+                            <div class="form-text">
+                                Receive alerts when people enter designated restricted zones.
+                                Make sure to label your restricted zones appropriately.
+                            </div>
+                        </div>
+                        
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" name="email_notifications" 
+                                   {{ 'checked' if config.email_notifications }}>
+                            <label class="form-check-label fw-bold">Email Notifications</label>
+                            <div class="form-text">
+                                Send alert notifications via email (requires email configuration).
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="card">
+                <div class="card-body text-center">
+                    <button type="submit" class="btn btn-primary btn-lg">💾 Save Alert Settings</button>
+                    <a href="{{ url_for('live_dashboard') }}" class="btn btn-info btn-lg">📊 View Live Dashboard</a>
+                    <a href="{{ url_for('cameras') }}" class="btn btn-warning btn-lg">📹 Camera Management</a>
+                </div>
+            </div>
+        </form>
+
+        <!-- Current Status -->
+        <div class="card">
+            <div class="card-header bg-success text-white">
+                <h5 class="mb-0">📊 Current Alert Status</h5>
+            </div>
+            <div class="card-body">
+                <div class="row text-center">
+                    <div class="col-md-3">
+                        <h6>Crowd Threshold</h6>
+                        <span class="badge bg-warning fs-6">{{ config.crowd_threshold }} people</span>
+                    </div>
+                    <div class="col-md-3">
+                        <h6>Dwell Time</h6>
+                        <span class="badge bg-info fs-6">{{ config.dwell_time_threshold }} sec</span>
+                    </div>
+                    <div class="col-md-3">
+                        <h6>Zone Alerts</h6>
+                        <span class="badge {{ 'bg-success' if config.restricted_zone_alerts else 'bg-secondary' }} fs-6">
+                            {{ 'Enabled' if config.restricted_zone_alerts else 'Disabled' }}
+                        </span>
+                    </div>
+                    <div class="col-md-3">
+                        <h6>Email Alerts</h6>
+                        <span class="badge {{ 'bg-success' if config.email_notifications else 'bg-secondary' }} fs-6">
+                            {{ 'Enabled' if config.email_notifications else 'Disabled' }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Camera Management</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background: #f8f9fa; padding: 20px; }
+        .card { margin-bottom: 20px; border: none; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .camera-item { border: 1px solid #dee2e6; border-radius: 8px; padding: 15px; margin-bottom: 10px; }
+        .status-running { border-left: 4px solid #28a745; background: #f8fff9; }
+        .status-stopped { border-left: 4px solid #6c757d; background: #f8f9fa; }
+        .status-error { border-left: 4px solid #dc3545; background: #fff5f5; }
+        .camera-controls { display: flex; gap: 10px; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2>📹 Camera Management</h2>
+            <div>
+                <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">← Back to Dashboard</a>
+            </div>
+        </div>
+
+        <!-- Current Camera Status -->
+        <div class="card mb-4">
+            <div class="card-header bg-info text-white">
+                <h5 class="mb-0">🎥 Current Camera Status</h5>
+            </div>
+            <div class="card-body">
+                <div id="currentStatus" class="text-center">
+                    <div class="spinner-border" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <p class="mt-2">Checking camera status...</p>
+                </div>
+                <div class="camera-controls justify-content-center mt-3" id="globalControls" style="display: none;">
+                    <button id="stopAllCamera" class="btn btn-danger">
+                        🛑 Stop All Processing
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Add Camera Form -->
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0">Add New Camera</h5>
+            </div>
+            <div class="card-body">
+                <form id="addCameraForm">
+                    <div class="row g-3">
+                        <div class="col-md-3">
+                            <label class="form-label">Camera Name</label>
+                            <input type="text" class="form-control" name="name" placeholder="e.g., Entrance Camera" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Source Type</label>
+                            <select class="form-select" name="source_type" required>
+                                <option value="webcam">Webcam</option>
+                                <option value="url">RTSP/URL</option>
+                                <option value="file">Video File</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Source Value</label>
+                            <input type="text" class="form-control" name="source_value" 
+                                   placeholder="URL, file path, or leave blank for webcam">
+                            <div class="form-text">For RTSP: rtsp://username:password@ip:port</div>
+                        </div>
+                        <div class="col-md-2 d-flex align-items-end">
+                            <button type="submit" class="btn btn-success w-100">Add Camera</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Cameras List -->
+        <div class="card">
+            <div class="card-header bg-info text-white">
+                <h5 class="mb-0">Your Cameras</h5>
+            </div>
+            <div class="card-body">
+                {% if cameras %}
+                <div id="camerasList">
+                    {% for camera in cameras %}
+                    <div class="camera-item status-{{ camera['status'] or 'stopped' }}" id="camera-{{ camera['id'] }}">
+                        <div class="row align-items-center">
+                            <div class="col-md-5">
+                                <h6 class="mb-1">{{ camera['name'] }}</h6>
+                                <small class="text-muted">
+                                    Type: {{ camera['source_type'] }} | 
+                                    Source: {{ camera['source_value'] or 'Default Webcam' }}<br>
+                                    Status: <span class="status-text" id="status-{{ camera['id'] }}">{{ camera['status'] or 'stopped' }}</span>
+                                </small>
+                            </div>
+                            <div class="col-md-3">
+                                <small>Created: {{ camera['created_at'] }}</small>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="camera-controls">
+                                    <button class="btn btn-sm btn-success start-camera" 
+                                            data-camera-id="{{ camera['id'] }}"
+                                            {% if camera['status'] == 'running' %}disabled{% endif %}>
+                                        ▶ Start
+                                    </button>
+                                    <button class="btn btn-sm btn-danger stop-camera" 
+                                            data-camera-id="{{ camera['id'] }}"
+                                            {% if camera['status'] != 'running' %}disabled{% endif %}>
+                                        ⏹ Stop
+                                    </button>
+                                    <button class="btn btn-sm btn-primary use-camera" 
+                                            data-camera-id="{{ camera['id'] }}">
+                                        🔍 Use
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-center py-4">
+                    <p class="text-muted">No cameras configured yet. Add your first camera above.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="card">
+            <div class="card-body text-center">
+                <a href="{{ url_for('zones') }}" class="btn btn-warning">🎯 Configure Zones</a>
+                <a href="{{ url_for('live_dashboard') }}" class="btn btn-info">📊 Live Dashboard</a>
+                <a href="{{ url_for('alert_settings') }}" class="btn btn-danger">🚨 Alert Settings</a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Camera control functions
+        async function startCamera(cameraId) {
+            const btn = document.querySelector(`.start-camera[data-camera-id="${cameraId}"]`);
+            const stopBtn = document.querySelector(`.stop-camera[data-camera-id="${cameraId}"]`);
+            
+            btn.disabled = true;
+            btn.innerHTML = '⏳ Starting...';
+            
+            try {
+                const response = await fetch(`/start_camera_management/${cameraId}`);
+                const result = await response.json();
+                
+                if (result.success) {
+                    updateCameraStatus(cameraId, 'running');
+                    btn.disabled = true;
+                    stopBtn.disabled = false;
+                    btn.innerHTML = '✅ Running';
+                    showAlert('🎉 Camera started successfully!', 'success');
+                    updateCurrentStatus();
+                } else {
+                    showAlert('❌ Error: ' + result.error, 'danger');
+                    btn.disabled = false;
+                    btn.innerHTML = '▶ Start';
+                }
+            } catch (error) {
+                showAlert('❌ Network error: ' + error.message, 'danger');
+                btn.disabled = false;
+                btn.innerHTML = '▶ Start';
+            }
+        }
+
+        async function stopCamera(cameraId) {
+            const btn = document.querySelector(`.stop-camera[data-camera-id="${cameraId}"]`);
+            const startBtn = document.querySelector(`.start-camera[data-camera-id="${cameraId}"]`);
+            
+            btn.disabled = true;
+            btn.innerHTML = '⏳ Stopping...';
+            
+            try {
+                const response = await fetch('/stop_camera');
+                const result = await response.json();
+                
+                if (result.success) {
+                    updateCameraStatus(cameraId, 'stopped');
+                    btn.disabled = true;
+                    startBtn.disabled = false;
+                    btn.innerHTML = '⏹ Stop';
+                    startBtn.innerHTML = '▶ Start';
+                    showAlert('🛑 Camera stopped successfully!', 'info');
+                    updateCurrentStatus();
+                } else {
+                    showAlert('❌ Error stopping camera', 'danger');
+                    btn.disabled = false;
+                    btn.innerHTML = '⏹ Stop';
+                }
+            } catch (error) {
+                showAlert('❌ Network error: ' + error.message, 'danger');
+                btn.disabled = false;
+                btn.innerHTML = '⏹ Stop';
+            }
+        }
+
+        async function useCamera(cameraId) {
+            const btn = document.querySelector(`.use-camera[data-camera-id="${cameraId}"]`);
+            
+            btn.disabled = true;
+            btn.innerHTML = '⏳ Switching...';
+            
+            try {
+                const response = await fetch(`/start_camera_management/${cameraId}`);
+                const result = await response.json();
+                
+                if (result.success) {
+                    showAlert('✅ Switched to camera: ' + result.camera_name, 'success');
+                    setTimeout(() => {
+                        window.location.href = "{{ url_for('zones') }}";
+                    }, 1000);
+                } else {
+                    showAlert('❌ Error: ' + result.error, 'danger');
+                    btn.disabled = false;
+                    btn.innerHTML = '🔍 Use';
+                }
+            } catch (error) {
+                showAlert('❌ Network error: ' + error.message, 'danger');
+                btn.disabled = false;
+                btn.innerHTML = '🔍 Use';
+            }
+        }
+
+        function updateCameraStatus(cameraId, status) {
+            const cameraElement = document.getElementById(`camera-${cameraId}`);
+            const statusElement = document.getElementById(`status-${cameraId}`);
+            
+            // Remove all status classes
+            cameraElement.classList.remove('status-running', 'status-stopped', 'status-error');
+            // Add new status class
+            cameraElement.classList.add(`status-${status}`);
+            // Update status text
+            statusElement.textContent = status;
+        }
+
+        async function updateCurrentStatus() {
+            try {
+                const response = await fetch('/camera_status');
+                const data = await response.json();
+                
+                const statusElement = document.getElementById('currentStatus');
+                const controlsElement = document.getElementById('globalControls');
+                
+                if (data.status === 'running') {
+                    statusElement.innerHTML = `
+                        <div class="alert alert-success">
+                            <h5>🎥 Camera Active</h5>
+                            <p><strong>Camera:</strong> ${data.camera_name}</p>
+                            <p><strong>Status:</strong> <span class="badge bg-success">Running</span></p>
+                            <p><strong>Processing:</strong> Real-time people detection active</p>
+                        </div>
+                    `;
+                    controlsElement.style.display = 'flex';
+                } else {
+                    statusElement.innerHTML = `
+                        <div class="alert alert-secondary">
+                            <h5>⏸️ No Active Camera</h5>
+                            <p>No camera is currently running. Start a camera from the list below.</p>
+                        </div>
+                    `;
+                    controlsElement.style.display = 'none';
+                }
+            } catch (error) {
+                console.error('Error fetching camera status:', error);
+            }
+        }
+
+        // Event listeners
+        document.addEventListener('DOMContentLoaded', function() {
+            // Update current status on page load
+            updateCurrentStatus();
+            
+            // Add camera form
+            document.getElementById('addCameraForm').onsubmit = async function(e) {
+                e.preventDefault();
+                const formData = new FormData(this);
+                const submitBtn = this.querySelector('button[type="submit"]');
+                
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Adding...';
+                
+                try {
+                    const response = await fetch('/add_camera', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    
+                    const result = await response.json();
+                    if (result.success) {
+                        showAlert('🎉 Camera added successfully!', 'success');
+                        setTimeout(() => location.reload(), 1000);
+                    } else {
+                        showAlert('❌ Error: ' + result.error, 'danger');
+                    }
+                } catch (error) {
+                    showAlert('❌ Network error: ' + error.message, 'danger');
+                } finally {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Add Camera';
+                }
+            };
+
+            // Stop all processing
+            document.getElementById('stopAllCamera').onclick = async function() {
+                if (confirm('Are you sure you want to stop all camera processing?')) {
+                    await stopCamera('all');
+                }
+            };
+
+            // Attach event listeners to camera buttons
+            document.querySelectorAll('.start-camera').forEach(btn => {
+                btn.onclick = () => startCamera(btn.dataset.cameraId);
+            });
+
+            document.querySelectorAll('.stop-camera').forEach(btn => {
+                btn.onclick = () => stopCamera(btn.dataset.cameraId);
+            });
+
+            document.querySelectorAll('.use-camera').forEach(btn => {
+                btn.onclick = () => useCamera(btn.dataset.cameraId);
+            });
+        });
+
+        // Utility functions
+        function showAlert(message, type) {
+            const alertDiv = document.createElement('div');
+            alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
+            alertDiv.innerHTML = `
+                ${message}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            `;
+            
+            document.querySelector('.container').insertBefore(alertDiv, document.querySelector('.card'));
+            
+            setTimeout(() => {
+                alertDiv.remove();
+            }, 5000);
+        }
+
+        // Periodic status update
+        setInterval(updateCurrentStatus, 5000);
+    </script>
+</body>
+</html>
