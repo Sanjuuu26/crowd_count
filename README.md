@@ -1,4 +1,3 @@
-Perfect! Here’s a **copy-ready block** — everything you need to paste into `README.md`:
 
 ````markdown
 # Crowd Monitoring & Tracking System
